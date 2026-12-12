@@ -2,14 +2,14 @@
 
 export const GOLD_PRODUCTS = [
   {
-    key: "sjc_bar",
-    label: "Giá vàng miếng",
-    source: "VÀNG MIẾNG SJC",
+    key: "ring_9999",
+    label: "Vàng nhẫn 9999",
+    source: "NHẪN TRÒN 9999 HƯNG THỊNH VƯỢNG",
   },
   {
-    key: "ring_9999",
-    label: "Giá vàng nhẫn 4 số 9",
-    source: "NHẪN TRÒN 9999 HƯNG THỊNH VƯỢNG",
+    key: "sjc_bar",
+    label: "Vàng miếng SJC",
+    source: "VÀNG MIẾNG SJC",
   },
 ] as const;
 
@@ -74,6 +74,21 @@ export interface GoldRow {
   buy: number;
   sell: number;
   checked_at: string;
+}
+
+// One day of the Doji year history (the last check of that Vietnam day).
+export interface GoldDay {
+  day: string;
+  buy: number;
+  sell: number;
+}
+
+// Daily history, oldest first. Read from gold_daily, which is small (about 212 rows).
+export async function loadGoldDaily(db: D1Database): Promise<GoldDay[]> {
+  const { results } = await db
+    .prepare("SELECT day, buy, sell FROM gold_daily ORDER BY day ASC")
+    .all<GoldDay>();
+  return results;
 }
 
 // Rows checked at or after `since` (an ISO timestamp), oldest first.

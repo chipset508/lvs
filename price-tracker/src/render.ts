@@ -1,5 +1,10 @@
 // HTML for the tracker pages. Everything from the database goes through escapeHtml.
-import { GOLD_CHART_DAYS, GOLD_PRODUCTS, type GoldRow } from "./gold";
+import {
+  GOLD_CHART_DAYS,
+  GOLD_PRODUCTS,
+  type GoldDay,
+  type GoldRow,
+} from "./gold";
 
 // Times are shown in this timezone; the tracker is for personal use in Vietnam.
 const DISPLAY_TIME_ZONE = "Asia/Ho_Chi_Minh";
@@ -32,6 +37,7 @@ export function renderList(
   notice: string | null,
   products: ProductView[],
   gold: GoldRow[],
+  daily: GoldDay[],
 ): string {
   const cards =
     products.length === 0
@@ -40,13 +46,14 @@ export function renderList(
 
   return layout(
     notice,
-    `<form class="add" method="post" action="/products">
+    `${renderGoldSection(gold)}
+${renderHistorySection(daily)}
+<form class="add" method="post" action="/products">
   <input type="url" name="url" placeholder="Paste a product link" required>
   ${PER_PRODUCT_ALERT_EMAIL ? '<input type="email" name="email" placeholder="Alert email (optional)">' : ""}
   <button type="submit">Track</button>
 </form>
-${cards}
-${renderGoldSection(gold)}`,
+${cards}`,
   );
 }
 
@@ -63,6 +70,51 @@ function renderGoldSection(rows: GoldRow[]): string {
   <h2>Gold prices</h2>
   <p class="muted">From banggia.doji.vn. Prices are VND per chỉ (one tenth of a lượng). Checked every hour from 07:00 to 19:00, Vietnam time. Showing the last ${GOLD_CHART_DAYS} days.</p>
   ${cards}
+</section>`;
+}
+
+// Doji's year history, one point per day. Kept apart from the SJC and ring cards because the product is not confirmed.
+function renderHistorySection(days: GoldDay[]): string {
+  const heading = `<h2>Doji gold price history</h2>
+  <p class="muted">Doji's year chart, one point per day (last check of each Vietnam day). Prices are VND per chỉ. The product is not confirmed, so this series is shown separately.</p>`;
+  if (days.length === 0) {
+    return `<section class="gold">
+  ${heading}
+  <p class="muted">No history recorded yet.</p>
+</section>`;
+  }
+
+  const buy = days.map((d) => toPoint(`${d.day}T12:00:00+07:00`, d.buy));
+  const sell = days.map((d) => toPoint(`${d.day}T12:00:00+07:00`, d.sell));
+  const latest = days[days.length - 1];
+  const tableRows = days
+    .slice()
+    .reverse()
+    .map(
+      (d) =>
+        `<tr><td>${DATE_ONLY.format(Date.parse(`${d.day}T12:00:00+07:00`))}</td><td>${formatPrice(d.buy, "VND")}</td><td>${formatPrice(d.sell, "VND")}</td></tr>`,
+    )
+    .join("");
+
+  return `<section class="gold">
+  ${heading}
+  <article class="card gold-card">
+    <h3>Daily close</h3>
+    <div class="latest">
+      <span>Giá mua <strong>${formatPrice(latest.buy, "VND")}</strong></span>
+      <span>Giá bán <strong>${formatPrice(latest.sell, "VND")}</strong></span>
+      <span class="muted">${DATE_ONLY.format(Date.parse(`${latest.day}T12:00:00+07:00`))}</span>
+    </div>
+    <div class="legend"><span><i class="key buy"></i>Giá mua</span><span><i class="key sell"></i>Giá bán</span></div>
+    ${renderLineChart("Doji gold price history", buy, sell, DAILY_CHART)}
+    <details>
+      <summary>Table</summary>
+      <table class="gold-table">
+        <thead><tr><th>Date</th><th>Giá mua</th><th>Giá bán</th></tr></thead>
+        <tbody>${tableRows}</tbody>
+      </table>
+    </details>
+  </article>
 </section>`;
 }
 
@@ -115,8 +167,31 @@ function toPoint(at: string, value: number): ChartPoint {
 }
 
 const HOUR_MS = 60 * 60 * 1000;
-// Checks further apart than this are not joined, so a missing check shows as a gap.
-const MAX_GAP_MS = 90 * 60 * 1000;
+const DAY_MS = 24 * HOUR_MS;
+
+interface ChartMode {
+  // Points further apart than this are not joined, so a missing point shows as a gap.
+  maxGapMs: number;
+  // Labels sit under the first point of each day (hourly) or each month (daily).
+  labelEvery: "day" | "month";
+  // Tooltips show date and time (hourly) or the date only (daily).
+  tooltip: "datetime" | "date";
+  // Used in the chart's accessible name.
+  unit: string;
+}
+
+const HOURLY_CHART: ChartMode = {
+  maxGapMs: 90 * 60 * 1000,
+  labelEvery: "day",
+  tooltip: "datetime",
+  unit: "by hour",
+};
+const DAILY_CHART: ChartMode = {
+  maxGapMs: DAY_MS + 12 * HOUR_MS,
+  labelEvery: "month",
+  tooltip: "date",
+  unit: "by day",
+};
 // viewBox units. The chart scales to the card width; text is enlarged on phones in the CSS.
 const CHART = {
   width: 640,
@@ -126,6 +201,9 @@ const CHART = {
   top: 12,
   bottom: 36,
 };
+// Minimum horizontal distance between two x-axis labels, in viewBox units.
+// A month is about 64 units on the history chart, so this only drops labels that would collide.
+const MIN_LABEL_SPACING = 46;
 const COMPACT_AXIS = new Intl.NumberFormat("en-US", {
   notation: "compact",
   maximumFractionDigits: 1,
@@ -141,12 +219,29 @@ const DAY_LABEL = new Intl.DateTimeFormat("en-GB", {
   day: "2-digit",
   month: "2-digit",
 });
+const MONTH_KEY = new Intl.DateTimeFormat("en-CA", {
+  timeZone: DISPLAY_TIME_ZONE,
+  year: "numeric",
+  month: "2-digit",
+});
+const MONTH_LABEL = new Intl.DateTimeFormat("en-GB", {
+  timeZone: DISPLAY_TIME_ZONE,
+  month: "short",
+  year: "2-digit",
+});
+const DATE_ONLY = new Intl.DateTimeFormat("en-GB", {
+  timeZone: DISPLAY_TIME_ZONE,
+  day: "numeric",
+  month: "short",
+  year: "numeric",
+});
 
 // Inline SVG, no script. Each check has a transparent 24px hover target with a native tooltip.
 function renderLineChart(
   label: string,
   buy: ChartPoint[],
   sell: ChartPoint[],
+  mode: ChartMode = HOURLY_CHART,
 ): string {
   const { width: W, height: H, left, right, top, bottom } = CHART;
   const plotW = W - left - right;
@@ -174,19 +269,25 @@ function renderLineChart(
     grid += `<text class="tick" x="${left - 8}" y="${py}" text-anchor="end" dy="0.32em">${COMPACT_AXIS.format(value)}</text>`;
   }
 
-  // Day labels sit under the first check of each day (Vietnam time).
+  // Labels sit under the first point of each day or month (Vietnam time).
   // On phones the odd-numbered labels are hidden (CSS), so the remaining ones do not touch.
+  const groupKey = mode.labelEvery === "month" ? MONTH_KEY : DAY_KEY;
+  const groupLabel = mode.labelEvery === "month" ? MONTH_LABEL : DAY_LABEL;
   let dayLabels = "";
-  let lastDay = "";
-  let dayIndex = -1;
+  let lastGroup = "";
+  let labelIndex = -1;
+  let lastLabelX = -Infinity;
   for (const p of buy) {
-    const day = DAY_KEY.format(p.t);
-    if (day === lastDay) continue;
-    lastDay = day;
-    dayIndex++;
+    const group = groupKey.format(p.t);
+    if (group === lastGroup) continue;
+    lastGroup = group;
     const px = Math.min(Math.max(x(p.t), left + 24), W - right - 24);
-    const className = dayIndex % 2 === 1 ? "tick day-alt" : "tick";
-    dayLabels += `<text class="${className}" x="${px.toFixed(1)}" y="${H - 10}" text-anchor="middle">${DAY_LABEL.format(p.t)}</text>`;
+    // Skip a label that would run into the previous one, e.g. a month that starts a few days after the first point.
+    if (px - lastLabelX < MIN_LABEL_SPACING) continue;
+    lastLabelX = px;
+    labelIndex++;
+    const className = labelIndex % 2 === 1 ? "tick day-alt" : "tick";
+    dayLabels += `<text class="${className}" x="${px.toFixed(1)}" y="${H - 10}" text-anchor="middle">${groupLabel.format(p.t)}</text>`;
   }
 
   let lines = "";
@@ -198,7 +299,7 @@ function renderLineChart(
   ] as const) {
     const dotted = new Set<ChartPoint>();
     dotted.add(points[points.length - 1]);
-    for (const segment of splitSegments(points)) {
+    for (const segment of splitSegments(points, mode.maxGapMs)) {
       if (segment.length === 1) {
         dotted.add(segment[0]);
         continue;
@@ -215,14 +316,18 @@ function renderLineChart(
       dots += `<circle class="dot ${name}" cx="${x(p.t).toFixed(1)}" cy="${y(p.v).toFixed(1)}" r="4"/>`;
     }
     for (const p of points) {
-      const text = `${formatDate(p.at)} · ${seriesLabel} ${formatPrice(p.v, "VND")}`;
+      const when =
+        mode.tooltip === "date" ? DATE_ONLY.format(p.t) : formatDate(p.at);
+      const text = `${when} · ${seriesLabel} ${formatPrice(p.v, "VND")}`;
       hits += `<circle class="hit" cx="${x(p.t).toFixed(1)}" cy="${y(p.v).toFixed(1)}" r="12"><title>${escapeHtml(text)}</title></circle>`;
     }
   }
 
-  const first = formatDate(buy[0].at);
-  const last = formatDate(buy[buy.length - 1].at);
-  return `<svg class="gold-chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="${escapeHtml(`${label}, buy and sell prices by hour from ${first} to ${last}`)}">
+  const formatWhen = (p: ChartPoint) =>
+    mode.tooltip === "date" ? DATE_ONLY.format(p.t) : formatDate(p.at);
+  const first = formatWhen(buy[0]);
+  const last = formatWhen(buy[buy.length - 1]);
+  return `<svg class="gold-chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="${escapeHtml(`${label}, buy and sell prices ${mode.unit} from ${first} to ${last}`)}">
   ${grid}
   <line class="axis" x1="${left}" x2="${W - right}" y1="${top + plotH}" y2="${top + plotH}"/>
   ${dayLabels}
@@ -232,13 +337,13 @@ function renderLineChart(
 </svg>`;
 }
 
-// Splits a series wherever the gap between checks is longer than MAX_GAP_MS.
-function splitSegments(points: ChartPoint[]): ChartPoint[][] {
+// Splits a series wherever the gap between points is longer than maxGapMs.
+function splitSegments(points: ChartPoint[], maxGapMs: number): ChartPoint[][] {
   const segments: ChartPoint[][] = [];
   let current: ChartPoint[] = [];
   for (const p of points) {
     const prev = current[current.length - 1];
-    if (prev && p.t - prev.t > MAX_GAP_MS) {
+    if (prev && p.t - prev.t > maxGapMs) {
       segments.push(current);
       current = [];
     }
