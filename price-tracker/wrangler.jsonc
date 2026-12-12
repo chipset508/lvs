@@ -1,0 +1,27 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "price-tracker",
+  "main": "src/index.ts",
+  "compatibility_date": "2025-09-01",
+  // Puppeteer needs Node built-ins such as node:fs.
+  "compatibility_flags": ["nodejs_compat"],
+  "observability": {
+    "enabled": true,
+  },
+  // Runs every hour. The handler picks the jobs for each hour (see src/index.ts).
+  "triggers": {
+    "crons": ["0 * * * *"],
+  },
+  // Headless browser for the Doji gold table (Browser Run). Free plan: 10 browser minutes a day.
+  "browser": {
+    "binding": "BROWSER",
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "price-tracker",
+      "database_id": "509d052e-1def-435e-8315-d378b0912108",
+      "migrations_dir": "migrations",
+    },
+  ],
+}
