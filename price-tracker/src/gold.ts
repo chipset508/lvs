@@ -76,21 +76,6 @@ export interface GoldRow {
   checked_at: string;
 }
 
-// One day of the Doji year history (the last check of that Vietnam day).
-export interface GoldDay {
-  day: string;
-  buy: number;
-  sell: number;
-}
-
-// Daily history, oldest first. Read from gold_daily, which is small (about 212 rows).
-export async function loadGoldDaily(db: D1Database): Promise<GoldDay[]> {
-  const { results } = await db
-    .prepare("SELECT day, buy, sell FROM gold_daily ORDER BY day ASC")
-    .all<GoldDay>();
-  return results;
-}
-
 // Rows checked at or after `since` (an ISO timestamp), oldest first.
 export async function loadGoldHistory(
   db: D1Database,

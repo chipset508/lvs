@@ -2,7 +2,6 @@ import { fetchPrice } from "./extract";
 import {
   GOLD_CHART_DAYS,
   isGoldHour,
-  loadGoldDaily,
   loadGoldHistory,
   saveGoldQuotes,
 } from "./gold";
@@ -100,8 +99,7 @@ async function showList(env: Env, notice: string | null): Promise<Response> {
     Date.now() - GOLD_CHART_DAYS * 24 * 60 * 60 * 1000,
   ).toISOString();
   const gold = await loadGoldHistory(env.DB, since);
-  const daily = await loadGoldDaily(env.DB);
-  return html(renderList(notice, results, gold, daily));
+  return html(renderList(notice, results, gold));
 }
 
 async function showDetail(
