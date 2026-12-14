@@ -1,9 +1,5 @@
 // HTML for the tracker pages. Everything from the database goes through escapeHtml.
-import {
-  GOLD_CHART_DAYS,
-  GOLD_PRODUCTS,
-  type GoldRow,
-} from "./gold";
+import { GOLD_CHART_DAYS, GOLD_PRODUCTS, type GoldRow } from "./gold";
 import { CHART_SCRIPT } from "./chart-client";
 
 // Times are shown in this timezone; the tracker is for personal use in Vietnam.
@@ -98,7 +94,7 @@ function renderGoldCard(label: string, rows: GoldRow[]): string {
     <span class="muted">${formatDate(latest.checked_at)}</span>
   </div>
   <div class="legend"><span><i class="key buy"></i>Giá mua</span><span><i class="key sell"></i>Giá bán</span></div>
-  ${renderChart(buy, sell, HOURLY_CHART, label)}
+  ${renderChart(buy, sell, label)}
   <details>
     <summary>Table</summary>
     <table class="gold-table">
@@ -119,33 +115,13 @@ function toPoint(at: string, value: number): ChartPoint {
   return { t: Date.parse(at), v: value, at };
 }
 
-// How a chart is drawn. Hourly checks join points up to 90 minutes apart; Doji's daily history up to 36 hours.
-interface ChartMode {
-  // Points further apart than this are not joined, so a missing point shows as a gap.
-  maxGapMs: number;
-  // Daily history: tooltips and axis labels use dates and months, not times.
-  daily: boolean;
-}
-
-const HOURLY_CHART: ChartMode = { maxGapMs: 90 * 60 * 1000, daily: false };
-
-const DATE_ONLY = new Intl.DateTimeFormat("en-GB", {
-  timeZone: DISPLAY_TIME_ZONE,
-  day: "numeric",
-  month: "short",
-  year: "numeric",
-});
-
 // Interactive chart: hover, zoom and pan (see chart-client.ts). The series go to the script as JSON.
 function renderChart(
   buy: ChartPoint[],
   sell: ChartPoint[],
-  mode: ChartMode,
   label: string,
 ): string {
   const payload = {
-    daily: mode.daily,
-    maxGapMs: mode.maxGapMs,
     buy: buy.map((p) => [p.t, p.v]),
     sell: sell.map((p) => [p.t, p.v]),
   };
